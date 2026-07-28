@@ -1,4 +1,4 @@
 interface:
   display_name: "公众号与头条协作创作"
-  short_description: "通过交互确认或受控自动模式研究、审稿并生成公众号与头条文章"
-  default_prompt: "使用 $cn-article-studio 按 interactive 或 scheduled-auto 模式完成中文公众号与头条文章。"
+  short_description: "通过多轮访谈或受控自动模式，经大纲确认、素材齐套与事实审校生成公众号与头条文章"
+  default_prompt: "使用 $cn-article-studio，通过多轮访谈或 scheduled-auto 受控自动模式，完成大纲、素材核验、事实审校和公众号与头条文章交付。"
