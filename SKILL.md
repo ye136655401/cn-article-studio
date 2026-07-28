@@ -1,0 +1,158 @@
+---
+name: cn-article-studio
+description: 以交互确认或 scheduled-auto 受控自动模式创作中文公众号和今日头条文章，覆盖用户想法或当日热点选题、多轮访谈或政策驱动自动决策、创作任务书、大纲、素材清单与齐套核验、联网研究、事实审校、正文创作和多平台文件导出。用户提出写公众号、头条文章、自媒体长文、寻找今日选题、继续文章项目、整理素材、生成公众号 HTML 或头条适配稿，或创建每日无人值守热点文章任务时使用；短广告文案、学术论文和与内容平台无关的普通文档不使用。
+---
+
+# 公众号与头条协作创作
+
+把文章视为一个可恢复、可审计的编辑项目。先确定执行模式，再形成结构和素材边界，最后研究与写作；禁止从模糊想法直接跳到全文。
+
+## 核心契约
+
+- 支持两种执行模式：默认 `interactive` 和显式 `scheduled-auto`。创建后不得在同一任务内切换。
+- 两种模式都设置 `topic`、`brief`、`outline`、`materials` 四个闸门。
+- `interactive` 只有用户明确确认后才能用 `gate` 批准；不要把沉默、模糊回应或 AI 判断当作用户确认。
+- `scheduled-auto` 只有绑定完整编辑政策后才能创建，使用 `auto-gate` 记录 `scheduled-auto-policy` 机器决策、理由和任务内证据；不得写成用户确认。
+- `interactive` 每轮只询问 1～3 个最高价值问题。回答后更新“已确认 / 当前假设 / 待确认”，再继续追问；`scheduled-auto` 不等待对话回复，只按政策通过、换题或停止。
+- `interactive` 的必要素材必须核验或由用户明确豁免；`scheduled-auto` 的必要素材必须为 `verified`，不得自动豁免。
+- 不编造用户经历、人物、对话、数据、引用、软件实测结果或截图内容。
+- 以 `article.md` 为唯一主稿；微信和头条文件是可重新生成的派生产物。
+- 两种模式默认只生成本地文件。`scheduled-auto` 永不继承草稿箱或发布权限；进入平台或正式发布必须取得用户当轮明确授权。
+
+## 定位工作目录
+
+使用用户指定的文章项目目录。用户未指定时，在当前工作目录使用 `article-runs/`；若当前目录不可用，选择一个明确、可写且不覆盖现有项目的位置，并告知用户。
+
+把包含本 `SKILL.md` 的目录记为 `{skill_dir}`。确定性状态操作使用：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" <command>
+```
+
+创建任务：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" init \
+  --root "/absolute/path/article-runs" --title "暂定选题" --mode idea
+```
+
+热点入口将 `--mode` 改为 `hotspot`。恢复任务前先运行 `list`，再对唯一目标运行 `status`；不要凭修改时间猜测。
+
+创建 scheduled-auto 任务前先生成并完成政策模板：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" policy-init \
+  --path "/absolute/path/scheduled-auto-policy.md"
+```
+
+删除政策中的全部 `FILL` 标记并完整填写后创建任务：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" init \
+  --root "/absolute/path/article-runs" --title "暂定选题" --mode hotspot \
+  --execution-mode scheduled-auto --policy "/absolute/path/scheduled-auto-policy.md"
+```
+
+## 按需读取参考资料
+
+- 开始、恢复任务或推进阶段：完整读取 `references/workflow.md`。
+- 使用 `scheduled-auto`：完整读取 `references/scheduled-auto.md`。
+- 用户要求当日热点或选题建议：再完整读取 `references/hotspot-selection.md`。
+- 整理任务书或大纲：完整读取 `references/brief-and-outline.md`。
+- 生成、核验截图等素材清单：完整读取 `references/materials.md`。
+- 搜索资料、写稿或审稿：完整读取 `references/research-and-review.md`。
+- 用户要求对标优秀公众号、提升标题点击力、增加冲突/爆点或修复平铺叙述：完整读取 `references/engagement-writing.md`。
+- 生成公众号或头条文件：完整读取 `references/platform-delivery.md`。
+
+## 执行流程
+
+### 1. 建立或恢复任务
+
+创建新任务后读取任务目录中的 `profile.md`。`interactive` 首次使用时通过简短对话补齐账号定位、读者、长期主题、作者边界、文风和禁用表达；不要一次发送长问卷。`scheduled-auto` 必须先读取绑定政策和档案，政策不完整、已变更或与档案冲突时停止任务，不自行放宽。
+
+每次开始先运行：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" status --run "/absolute/path/run"
+```
+
+按状态继续未完成阶段，不重做已经确认的内容。
+
+### 2. 选题与多轮访谈
+
+- 用户给想法：复述理解，缩小问题，找出读者、核心冲突和独特价值。
+- 用户要热点：按热点参考规则联网检索，把候选及来源、角度、时效、素材需求和风险写入 `topic-candidates.md`。
+- `interactive` 展示候选并等待用户选择；`scheduled-auto` 依据绑定政策自动选择或停止，并记录淘汰理由和证据。
+- 用户选定题目后运行 `title --run <目录> --set <题目>` 更新任务标题，再请求确认。
+- 用户明确确认选题后批准 `topic` 闸门。
+- 继续多轮追问，形成 `brief.md`。用户确认任务书后批准 `brief` 闸门。
+
+批准示例：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" gate --run "/absolute/path/run" \
+  --name topic --approve --note "用户确认采用选题 A"
+```
+
+`scheduled-auto` 使用独立命令，不调用人工 `gate`：
+
+```bash
+python3 "{skill_dir}/scripts/article_run.py" auto-gate --run <目录> \
+  --name topic --pass --note "依据政策选择可证明且低风险的候选 A" \
+  --evidence topic-candidates.md
+```
+
+### 3. 大纲与素材
+
+- 根据任务书生成 `outline.md`，包含候选标题、一句话主张、开头、各节目的/证据/素材/配图、反方和结尾。
+- 用户修改并明确确认后批准 `outline` 闸门。
+- 按大纲创建素材清单。使用 `material add` 和 `material update`，不要只在聊天里罗列。
+- 核对文件可读性、用途、清晰度、版权、署名和隐私。缺失的必要素材只能补交、删改相关内容、换公开来源或由用户明确豁免。
+- 全部必要素材为 `verified` 或 `waived` 后，让用户确认素材方案，再批准 `materials` 闸门。
+- `scheduled-auto` 的全部必要素材必须为 `verified`；任何 `waived`、缺失的用户素材或无法确认的版权都会阻止自动素材闸门。应改题、删减主张或停止成稿。
+
+### 4. 研究、初稿和审稿
+
+- 只围绕正文需要证明的主张搜索，关键事实打开原始页面核对并记录到 `sources.md`。
+- 明确区分事实、推断、作者观点和用户亲历；对时效性信息标注日期。
+- 先写 `draft.md`，再按编辑检查清单修订。涉及用户立场、经历或商业判断的修改返回用户确认。
+- 定稿前完成“共鸣—收获—互动”读者响应检查：读者能否认出自己的具体处境，能否带走一句判断或一个方法，结尾是否提出一个有真实分歧且容易回答的问题。任一项只能靠空泛句子成立时退回重写。
+- 作者观点必须能压缩成一句可讨论的判断，并由事实、推理和适用边界支撑。`scheduled-auto` 只能写政策允许的编辑判断，明确标为本文观点或推论，不得冒充用户或公司立场。
+- `scheduled-auto` 不得新增用户立场、经历或未经政策预授权的商业判断；遇到此类需求时删除相关内容或停止成稿。
+- 审稿通过后写入 `article.md` 和 `review-report.md`。不要把未经审稿的初稿称为成稿。
+
+### 5. 平台派生和交付
+
+- 从 `article.md` 内容级改写 `platforms/toutiao.md`；保持事实和核心判断一致，但调整标题、导语、信息顺序、段落节奏、标签和行动号召。
+- 运行平台渲染脚本。它会检查四个闸门和必要文件：
+
+```bash
+python3 "{skill_dir}/scripts/render_platforms.py" --run "/absolute/path/run"
+```
+
+- 交付 `article.md`、`platforms/wechat.html`、`platforms/wechat-body.html`、`platforms/toutiao.md`、`platforms/toutiao.html`、素材与审稿报告。
+- 最后运行 `check`，报告验证结果和仍需人工检查的事项。
+- `scheduled-auto` 交付中必须包含 `decision-log.md`；平台渲染报告会标记执行模式和每个自动闸门的证据。
+
+## 对话状态格式
+
+阶段性回复使用紧凑结构：
+
+```text
+已确认：……
+当前假设：……
+待确认：……
+本轮问题：1. …… 2. ……
+```
+
+不要为了展示流程而输出空栏目。用户提供新信息时，先吸收到任务文件，再提出下一轮问题。
+
+## 失败与变更
+
+- 用户改变已确认内容时，撤销对应闸门；脚本会同时撤销所有下游闸门。
+- 素材不合格时设为 `needs-redo`，说明具体重做要求。
+- 联网搜索失败时删掉无法核验的数字和引语，可以保留有明确边界的分析判断。
+- `scheduled-auto` 政策文件在任务创建后变化时，旧任务必须停止并重新创建，不能静默沿用旧闸门。
+- `scheduled-auto` 没有满足政策的安全选题时，交付候选与研究报告并停止在成稿前；不要为了按时交付而降低来源或风险标准。
+- 渲染失败时保留主稿和平台 Markdown，不得以失败的 HTML 覆盖已存在产物。
+- 不安装第三方项目、不配置密钥、不操作发布平台，除非用户另行明确要求。
