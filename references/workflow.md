@@ -7,11 +7,11 @@
 | topic | 选题记录 | 新任务 | interactive 用户确认；scheduled-auto 政策决策通过 |
 | brief | `brief.md` | topic 已满足 | interactive 用户确认；scheduled-auto 政策决策通过 |
 | outline | `outline.md` | brief 已满足 | interactive 用户确认；scheduled-auto 政策决策通过 |
-| materials | 素材清单 | outline 已满足 | interactive 核验或用户豁免并确认；scheduled-auto 必要项全部 verified |
+| materials | 素材清单 | outline 已满足 | 写作前必要项：interactive 核验或用户豁免并确认；scheduled-auto 全部 verified |
 | research | `sources.md` | materials 已确认 | 核心主张有可靠来源或明确为观点 |
 | draft | `draft.md` | research 完成 | 初稿覆盖大纲且未越过素材边界 |
 | review | `article.md`、`review-report.md` | 初稿完成 | 事实、逻辑、风格和风险审查通过 |
-| delivery | 平台文件 | 成稿完成 | 本地渲染与清单检查通过 |
+| delivery | 专用封面与平台文件 | 成稿完成 | `cover-hero` verified，本地渲染与清单检查通过 |
 | complete | 全部产物 | delivery 完成 | 用户接受交付或明确结束 |
 
 ## 四个确认闸门
@@ -56,6 +56,7 @@
 - 哪些材料决定文章能否成立？
 - 文件是否可读、清晰、可公开且已脱敏？
 - 缺失材料应补交、替换、删改还是豁免？
+- 封面短标题和单一主视觉是否已明确，最终能否在交付前生成并核验？
 
 ## 任务恢复
 

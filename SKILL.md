@@ -1,6 +1,6 @@
 ---
 name: cn-article-studio
-description: 通过多轮访谈或 scheduled-auto 受控自动模式创作中文公众号和今日头条文章，先理解用户或读取已确认的编辑政策，再完成选题、创作任务书、大纲确认、素材齐套核验、联网研究、事实审校、正文写作与多平台文件导出。用户提出写公众号、头条文章、自媒体长文、寻找今日热点选题、继续文章项目、整理或核验素材、生成公众号 HTML 或头条适配稿，或创建每日无人值守热点文章任务时使用；短广告文案、学术论文和与内容平台无关的普通文档不使用。
+description: 通过多轮访谈或 scheduled-auto 受控自动模式创作中文公众号和今日头条文章，先理解用户或读取已确认的编辑政策，再完成选题、创作任务书、大纲确认、素材齐套核验、联网研究、事实审校、正文写作、专用封面生成与多平台文件导出。用户提出写公众号、头条文章、自媒体长文、寻找今日热点选题、继续文章项目、整理或核验素材、生成文章封面、公众号 HTML 或头条适配稿，或创建每日无人值守热点文章任务时使用；短广告文案、学术论文和与内容平台无关的普通文档不使用。
 ---
 
 # 公众号与头条协作创作
@@ -16,6 +16,7 @@ description: 通过多轮访谈或 scheduled-auto 受控自动模式创作中文
 - `interactive` 每轮只询问 1～3 个最高价值问题。回答后更新“已确认 / 当前假设 / 待确认”，再继续追问；`scheduled-auto` 不等待对话回复，只按政策通过、换题或停止。
 - `interactive` 的必要素材必须核验或由用户明确豁免；`scheduled-auto` 的必要素材必须为 `verified`，不得自动豁免。
 - 不编造用户经历、人物、对话、数据、引用、软件实测结果或截图内容。
+- 每篇成稿必须配套生成并视觉核验一张独立专用封面。封面负责点击承诺，正文图负责解释信息；不得把正文信息图、表格或工具卡片直接当作封面。
 - 以 `article.md` 为唯一主稿；微信和头条文件是可重新生成的派生产物。
 - 两种模式默认只生成本地文件。`scheduled-auto` 永不继承草稿箱或发布权限；进入平台或正式发布必须取得用户当轮明确授权。
 
@@ -60,6 +61,7 @@ python3 "{skill_dir}/scripts/article_run.py" init \
 - 用户要求当日热点或选题建议：再完整读取 `references/hotspot-selection.md`。
 - 整理任务书或大纲：完整读取 `references/brief-and-outline.md`。
 - 生成、核验截图等素材清单：完整读取 `references/materials.md`。
+- 设计或生成文章封面：完整读取 `references/cover-design.md`；需要原创位图时同时调用 `$imagegen`，生成后必须视觉检查最终文件。
 - 搜索资料、写稿或审稿：完整读取 `references/research-and-review.md`。
 - 用户要求对标优秀公众号、提升标题点击力、增加冲突/爆点或修复平铺叙述：完整读取 `references/engagement-writing.md`。
 - 生成公众号或头条文件：完整读取 `references/platform-delivery.md`。
@@ -107,9 +109,10 @@ python3 "{skill_dir}/scripts/article_run.py" auto-gate --run <目录> \
 - 根据任务书生成 `outline.md`，包含候选标题、一句话主张、开头、各节目的/证据/素材/配图、反方和结尾。
 - 用户修改并明确确认后批准 `outline` 闸门。
 - 按大纲创建素材清单。使用 `material add` 和 `material update`，不要只在聊天里罗列。
+- 新任务已自动创建 `cover-hero`，不要重复添加。大纲确认时补齐封面短标题、单一主视觉、读者利益和禁用元素；它是 `delivery` 必要项，不阻塞前期研究，但不能被正文信息图替代。
 - 核对文件可读性、用途、清晰度、版权、署名和隐私。缺失的必要素材只能补交、删改相关内容、换公开来源或由用户明确豁免。
-- 全部必要素材为 `verified` 或 `waived` 后，让用户确认素材方案，再批准 `materials` 闸门。
-- `scheduled-auto` 的全部必要素材必须为 `verified`；任何 `waived`、缺失的用户素材或无法确认的版权都会阻止自动素材闸门。应改题、删减主张或停止成稿。
+- 全部写作前必要素材为 `verified` 或 `waived` 后，让用户确认素材方案，再批准 `materials` 闸门；`cover-hero` 在交付前单独完成。
+- `scheduled-auto` 的全部写作前必要素材必须为 `verified`；任何 `waived`、缺失的用户素材或无法确认的版权都会阻止自动素材闸门。应改题、删减主张或停止成稿；封面必须在平台渲染前单独 `verified`。
 
 ### 4. 研究、初稿和审稿
 
@@ -123,6 +126,8 @@ python3 "{skill_dir}/scripts/article_run.py" auto-gate --run <目录> \
 
 ### 5. 平台派生和交付
 
+- 在最终标题与核心判断稳定后，按 `cover-design.md` 生成专用封面。先形成三个内部方向并评分，选择一个最优方向落地；公众号默认导出 `images/cover-wechat-900x383.png`，同时交付其他平台时再按其当前编辑器要求导出变体。
+- 使用视觉工具查看最终封面，完成缩略图可读性、标题兑现、单一焦点、版权/隐私和裁切安全检查。只有检查通过后，才能把 `cover-hero` 更新为 `verified`；不得只凭文件存在或生成成功通过。
 - 从 `article.md` 内容级改写 `platforms/toutiao.md`；保持事实和核心判断一致，但调整标题、导语、信息顺序、段落节奏、标签和行动号召。
 - 运行平台渲染脚本。它会检查四个闸门和必要文件：
 
@@ -130,7 +135,7 @@ python3 "{skill_dir}/scripts/article_run.py" auto-gate --run <目录> \
 python3 "{skill_dir}/scripts/render_platforms.py" --run "/absolute/path/run"
 ```
 
-- 交付 `article.md`、`platforms/wechat.html`、`platforms/wechat-body.html`、`platforms/toutiao.md`、`platforms/toutiao.html`、素材与审稿报告。
+- 交付 `article.md`、专用封面、`platforms/wechat.html`、`platforms/wechat-body.html`、`platforms/toutiao.md`、`platforms/toutiao.html`、素材与审稿报告。
 - 最后运行 `check`，报告验证结果和仍需人工检查的事项。
 - `scheduled-auto` 交付中必须包含 `decision-log.md`；平台渲染报告会标记执行模式和每个自动闸门的证据。
 
@@ -155,4 +160,5 @@ python3 "{skill_dir}/scripts/render_platforms.py" --run "/absolute/path/run"
 - `scheduled-auto` 政策文件在任务创建后变化时，旧任务必须停止并重新创建，不能静默沿用旧闸门。
 - `scheduled-auto` 没有满足政策的安全选题时，交付候选与研究报告并停止在成稿前；不要为了按时交付而降低来源或风险标准。
 - 渲染失败时保留主稿和平台 Markdown，不得以失败的 HTML 覆盖已存在产物。
+- 专用封面缺失、只是正文信息图、缩略图不可读、标题承诺与正文不一致或版权不清时，不得进入平台渲染；重新设计并核验。
 - 不安装第三方项目、不配置密钥、不操作发布平台，除非用户另行明确要求。
