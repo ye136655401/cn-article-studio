@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 
@@ -31,13 +33,13 @@ POLICY_TEXT = """# Scheduled Auto 编辑政策
 - 关键事实至少有可打开的官方公告、原始报告、论文或当事方声明；搜索摘要不能作为证据；冲突时采用保守表述或停止。
 
 ## 素材与版权边界
-- 仅自动使用可核验的公开资料和已明确授权的本地资产；图片只给建议；不使用版权、隐私或署名不清楚的材料。
+- 仅自动使用可核验的公开资料和已明确授权的本地资产；每篇文章必须生成并核验一张专用封面；不使用版权、隐私或署名不清楚的材料。
 
 ## 自动决策规则
-- 选题必须相关、及时、有读者价值、可证明且素材可获得；任务书必须包含反方与边界；大纲逐节绑定证据；必要素材全部 verified；不满足时换题或停止。
+- 选题必须相关、及时、有读者价值、可证明且素材可获得；任务书必须包含反方与边界；大纲逐节绑定证据；写作前必要素材全部 verified，封面在交付前 verified；不满足时换题或停止。
 
 ## 交付与发布边界
-- 自动交付主稿、审稿报告、决策记录和双平台本地文件；人工复核品牌、封面、版权和格式；禁止打开平台、写入草稿箱或正式发布。
+- 自动交付主稿、专用封面、审稿报告、决策记录和双平台本地文件；人工复核品牌、版权和格式；禁止打开平台、写入草稿箱或正式发布。
 """
 
 
@@ -59,6 +61,29 @@ def run_cli(script: Path, *args: str, expected: int = 0) -> subprocess.Completed
     return result
 
 
+def write_test_png(path: Path, width: int = 900, height: int = 383) -> None:
+    """Write a valid solid-color RGB PNG using only the standard library."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    signature = b"\x89PNG\r\n\x1a\n"
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    row = b"\x00" + b"\x16\x24\x3a" * width
+    pixels = row * height
+    path.write_bytes(
+        signature
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(pixels, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
 class ScheduledAutoTests(unittest.TestCase):
     def test_interactive_mode_remains_compatible(self) -> None:
         with tempfile.TemporaryDirectory() as temp_value:
@@ -76,6 +101,13 @@ class ScheduledAutoTests(unittest.TestCase):
             run_dir = Path(created.stdout.strip())
             state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["execution_mode"], "interactive")
+            self.assertEqual(state["version"], 3)
+            materials = json.loads(
+                (run_dir / "materials.json").read_text(encoding="utf-8")
+            )
+            cover = next(item for item in materials["items"] if item["id"] == "cover-hero")
+            self.assertTrue(cover["required"])
+            self.assertEqual(cover["ready_by"], "delivery")
 
             run_cli(
                 ARTICLE_RUN,
@@ -188,6 +220,26 @@ class ScheduledAutoTests(unittest.TestCase):
                 encoding="utf-8",
             )
             run_cli(ARTICLE_RUN, "stage", "--run", str(run_dir), "--set", "delivery")
+            run_cli(RENDER, "--run", str(run_dir), expected=2)
+            cover_path = run_dir / "images" / "cover-wechat-900x383.png"
+            write_test_png(cover_path, width=899, height=383)
+            run_cli(
+                ARTICLE_RUN,
+                "material",
+                "update",
+                "--run",
+                str(run_dir),
+                "--id",
+                "cover-hero",
+                "--status",
+                "verified",
+                "--path",
+                "images/cover-wechat-900x383.png",
+                "--note",
+                "已完成缩略图可读性、标题一致性、尺寸和版权检查",
+            )
+            run_cli(RENDER, "--run", str(run_dir), expected=2)
+            write_test_png(cover_path)
             run_cli(RENDER, "--run", str(run_dir))
             run_cli(ARTICLE_RUN, "stage", "--run", str(run_dir), "--set", "complete")
             run_cli(ARTICLE_RUN, "check", "--run", str(run_dir), "--json")
@@ -235,7 +287,7 @@ class ScheduledAutoTests(unittest.TestCase):
             run_dir = Path(created.stdout.strip())
             state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["execution_mode"], "scheduled-auto")
-            self.assertEqual(state["version"], 2)
+            self.assertEqual(state["version"], 3)
 
             run_cli(
                 ARTICLE_RUN,
@@ -422,6 +474,24 @@ class ScheduledAutoTests(unittest.TestCase):
             self.assertIn("review-report.md 仍有 FILL 标记", incomplete_review.stdout)
 
             (run_dir / "review-report.md").write_text(review, encoding="utf-8")
+            run_cli(RENDER, "--run", str(run_dir), expected=2)
+            cover_path = run_dir / "images" / "cover-wechat-900x383.png"
+            write_test_png(cover_path)
+            run_cli(
+                ARTICLE_RUN,
+                "material",
+                "update",
+                "--run",
+                str(run_dir),
+                "--id",
+                "cover-hero",
+                "--status",
+                "verified",
+                "--path",
+                "images/cover-wechat-900x383.png",
+                "--note",
+                "封面已生成并完成视觉与尺寸核验",
+            )
             run_cli(RENDER, "--run", str(run_dir))
             run_cli(ARTICLE_RUN, "stage", "--run", str(run_dir), "--set", "complete")
             run_cli(ARTICLE_RUN, "check", "--run", str(run_dir), "--json")
@@ -432,6 +502,8 @@ class ScheduledAutoTests(unittest.TestCase):
                 (run_dir / "platforms" / "render-report.json").read_text(encoding="utf-8")
             )
             self.assertEqual(report["execution_mode"], "scheduled-auto")
+            self.assertEqual(report["cover"]["path"], "images/cover-wechat-900x383.png")
+            self.assertEqual(report["cover"]["width"], 900)
 
             policy.write_text(POLICY_TEXT + "\n政策发生变化。\n", encoding="utf-8")
             run_cli(RENDER, "--run", str(run_dir), expected=2)

@@ -31,6 +31,9 @@ GATES = ["topic", "brief", "outline", "materials"]
 EXECUTION_MODES = ["interactive", "scheduled-auto"]
 MATERIAL_STATUSES = ["pending", "received", "verified", "needs-redo", "waived"]
 PROVIDERS = ["user", "public", "generated"]
+COVER_MATERIAL_ID = "cover-hero"
+COVER_DEFAULT_WIDTH = 900
+COVER_DEFAULT_HEIGHT = 383
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "assets" / "task-templates"
 POLICY_HEADINGS = [
     "账号定位与目标读者",
@@ -87,6 +90,122 @@ def state_path(run_dir: Path) -> Path:
 
 def materials_path(run_dir: Path) -> Path:
     return run_dir / "materials.json"
+
+
+def image_dimensions(path: Path) -> tuple[int, int] | None:
+    """Read PNG/JPEG dimensions without adding a third-party dependency."""
+    try:
+        with path.open("rb") as handle:
+            header = handle.read(24)
+            if header.startswith(b"\x89PNG\r\n\x1a\n") and len(header) >= 24:
+                return (
+                    int.from_bytes(header[16:20], "big"),
+                    int.from_bytes(header[20:24], "big"),
+                )
+            if not header.startswith(b"\xff\xd8"):
+                return None
+            handle.seek(2)
+            while True:
+                marker_prefix = handle.read(1)
+                if not marker_prefix:
+                    return None
+                if marker_prefix != b"\xff":
+                    continue
+                marker = handle.read(1)
+                while marker == b"\xff":
+                    marker = handle.read(1)
+                if not marker or marker in {b"\xd8", b"\xd9"}:
+                    continue
+                size_raw = handle.read(2)
+                if len(size_raw) != 2:
+                    return None
+                segment_size = int.from_bytes(size_raw, "big")
+                if segment_size < 2:
+                    return None
+                if marker[0] in {
+                    0xC0,
+                    0xC1,
+                    0xC2,
+                    0xC3,
+                    0xC5,
+                    0xC6,
+                    0xC7,
+                    0xC9,
+                    0xCA,
+                    0xCB,
+                    0xCD,
+                    0xCE,
+                    0xCF,
+                }:
+                    payload = handle.read(5)
+                    if len(payload) != 5:
+                        return None
+                    return (
+                        int.from_bytes(payload[3:5], "big"),
+                        int.from_bytes(payload[1:3], "big"),
+                    )
+                handle.seek(segment_size - 2, os.SEEK_CUR)
+    except OSError:
+        return None
+
+
+def cover_validation(
+    run_dir: Path, materials: dict[str, Any]
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Validate the dedicated WeChat cover required by state version 3+ runs."""
+    item = next(
+        (entry for entry in materials.get("items", []) if entry.get("id") == COVER_MATERIAL_ID),
+        None,
+    )
+    if item is None:
+        return None, [f"缺少专用封面素材：{COVER_MATERIAL_ID}"]
+    errors: list[str] = []
+    if not item.get("required") or item.get("ready_by") != "delivery":
+        errors.append(f"{COVER_MATERIAL_ID} 必须标记为交付阶段必要素材")
+    if item.get("status") != "verified":
+        errors.append(f"{COVER_MATERIAL_ID} 尚未生成并核验")
+    raw_path = str(item.get("path") or "").strip()
+    if not raw_path:
+        errors.append(f"{COVER_MATERIAL_ID} 缺少本地封面路径")
+        return None, errors
+    if re.match(r"^[a-z][a-z0-9+.-]*://", raw_path, re.I):
+        errors.append(f"{COVER_MATERIAL_ID} 必须交付本地图片，不能只记录 URL")
+        return None, errors
+    cover_path = Path(raw_path).expanduser()
+    if not cover_path.is_absolute():
+        cover_path = run_dir / cover_path
+    cover_path = cover_path.resolve()
+    if not cover_path.is_file():
+        errors.append(f"专用封面文件不存在：{cover_path}")
+        return None, errors
+    dimensions = image_dimensions(cover_path)
+    if dimensions is None:
+        errors.append(f"专用封面必须为可识别的 PNG 或 JPEG：{cover_path}")
+        return None, errors
+    width, height = dimensions
+    ratio = width / height if height else 0
+    target_ratio = COVER_DEFAULT_WIDTH / COVER_DEFAULT_HEIGHT
+    if width < COVER_DEFAULT_WIDTH or height < COVER_DEFAULT_HEIGHT:
+        errors.append(
+            f"专用封面尺寸过小：{width}×{height}；默认至少 {COVER_DEFAULT_WIDTH}×{COVER_DEFAULT_HEIGHT}"
+        )
+    if abs(ratio - target_ratio) > 0.08:
+        errors.append(
+            f"专用封面比例不适合公众号主封面：{width}×{height}；默认采用 {COVER_DEFAULT_WIDTH}×{COVER_DEFAULT_HEIGHT}"
+        )
+    try:
+        relative_cover_path = cover_path.relative_to(run_dir).as_posix()
+    except ValueError:
+        errors.append(f"专用封面必须保存在任务目录内：{cover_path}")
+        relative_cover_path = os.path.relpath(cover_path, run_dir)
+    details = {
+        "material_id": COVER_MATERIAL_ID,
+        "path": relative_cover_path,
+        "width": width,
+        "height": height,
+        "status": item.get("status"),
+    }
+    return details, errors
 
 
 def execution_mode(state: dict[str, Any]) -> str:
@@ -231,7 +350,7 @@ def command_init(args: argparse.Namespace) -> None:
 
     created = now_iso()
     state = {
-        "version": 2,
+        "version": 3,
         "run_id": run_id,
         "title": args.title,
         "mode": args.mode,
@@ -258,7 +377,27 @@ def command_init(args: argparse.Namespace) -> None:
         },
     }
     write_json(state_path(run_dir), state)
-    materials = {"version": 1, "updated_at": created, "items": []}
+    materials = {
+        "version": 2,
+        "updated_at": created,
+        "items": [
+            {
+                "id": COVER_MATERIAL_ID,
+                "section": "平台封面",
+                "description": "每篇文章配套生成的独立最优封面；承接标题核心冲突与读者利益，不得用正文信息图直接替代",
+                "required": True,
+                "ready_by": "delivery",
+                "provider": "generated",
+                "specs": "PNG/JPEG；公众号默认至少 900×383；缩略图文字可读；同时交付其他平台时按其当前要求导出变体",
+                "privacy": "不得出现账号、联系人、密钥、内部路径或未授权人物",
+                "copyright": "记录生成方式与外部素材授权，不冒充真实截图或现场照片",
+                "status": "pending",
+                "path": "",
+                "note": "先随大纲确定封面短标题与单一主视觉，定稿后生成、视觉验收并标记 verified",
+                "updated_at": created,
+            }
+        ],
+    }
     write_json(materials_path(run_dir), materials)
     render_material_manifest(run_dir, materials, args.title)
     render_decision_log(run_dir, state)
@@ -289,7 +428,16 @@ def format_gate(name: str, gate: dict[str, Any]) -> str:
 def command_status(args: argparse.Namespace) -> None:
     run_dir, state = read_state(args.run)
     materials = read_json(materials_path(run_dir))
-    required = [item for item in materials.get("items", []) if item.get("required")]
+    required = [
+        item
+        for item in materials.get("items", [])
+        if item.get("required") and item.get("ready_by", "materials") == "materials"
+    ]
+    delivery_required = [
+        item
+        for item in materials.get("items", [])
+        if item.get("required") and item.get("ready_by", "materials") == "delivery"
+    ]
     ready_statuses = (
         {"verified"}
         if execution_mode(state) == "scheduled-auto"
@@ -300,6 +448,7 @@ def command_status(args: argparse.Namespace) -> None:
         for item in required
         if item.get("status") in ready_statuses
     ]
+    delivery_ready = [item for item in delivery_required if item.get("status") == "verified"]
     if args.json:
         payload = dict(state)
         payload["run_dir"] = str(run_dir)
@@ -307,6 +456,8 @@ def command_status(args: argparse.Namespace) -> None:
             "total": len(materials.get("items", [])),
             "required": len(required),
             "required_ready": len(ready),
+            "delivery_required": len(delivery_required),
+            "delivery_required_ready": len(delivery_ready),
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return
@@ -319,7 +470,8 @@ def command_status(args: argparse.Namespace) -> None:
     print("闸门：")
     for name in GATES:
         print(format_gate(name, state.get("gates", {}).get(name, {})))
-    print(f"必要素材：{len(ready)}/{len(required)} 已核验或豁免")
+    print(f"写作必要素材：{len(ready)}/{len(required)} 已核验或豁免")
+    print(f"交付必要素材：{len(delivery_ready)}/{len(delivery_required)} 已核验")
 
 
 def command_list(args: argparse.Namespace) -> None:
@@ -373,13 +525,16 @@ def file_has_fill_marker(path: Path) -> bool:
 
 
 def incomplete_required_materials(
-    materials: dict[str, Any], execution: str = "interactive"
+    materials: dict[str, Any],
+    execution: str = "interactive",
+    ready_by: str = "materials",
 ) -> list[dict[str, Any]]:
     ready_statuses = {"verified"} if execution == "scheduled-auto" else {"verified", "waived"}
     return [
         item
         for item in materials.get("items", [])
         if item.get("required")
+        and item.get("ready_by", "materials") == ready_by
         and item.get("status") not in ready_statuses
     ]
 
@@ -620,7 +775,13 @@ def render_material_manifest(
                     md_cell(item.get("id")),
                     md_cell(item.get("section")),
                     md_cell(item.get("description")),
-                    "必须" if item.get("required") else "可选",
+                    (
+                        "交付必须"
+                        if item.get("required") and item.get("ready_by") == "delivery"
+                        else "写作必须"
+                        if item.get("required")
+                        else "可选"
+                    ),
                     md_cell(item.get("provider")),
                     md_cell(item.get("specs")),
                     md_cell(privacy_copyright),
@@ -668,6 +829,7 @@ def command_material_add(args: argparse.Namespace) -> None:
         "section": args.section,
         "description": args.description,
         "required": args.required,
+        "ready_by": args.ready_by,
         "provider": args.provider,
         "specs": args.specs or "",
         "privacy": args.privacy or "",
@@ -715,7 +877,13 @@ def command_material_list(args: argparse.Namespace) -> None:
         print("暂无素材。")
         return
     for item in data["items"]:
-        necessity = "必须" if item.get("required") else "可选"
+        necessity = (
+            "交付必须"
+            if item.get("required") and item.get("ready_by") == "delivery"
+            else "写作必须"
+            if item.get("required")
+            else "可选"
+        )
         print(
             f"{item.get('id')} [{necessity}/{item.get('status')}] "
             f"{item.get('section')} — {item.get('description')}"
@@ -732,7 +900,7 @@ def meaningful_file(path: Path, disallowed_text: str) -> bool:
 def collect_check(run_dir: Path, state: dict[str, Any]) -> dict[str, list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
-    if state.get("version") not in {1, 2}:
+    if state.get("version") not in {1, 2, 3}:
         errors.append("state.json version 不受支持")
     if state.get("stage") not in STAGES:
         errors.append("未知阶段")
@@ -777,6 +945,13 @@ def collect_check(run_dir: Path, state: dict[str, Any]) -> dict[str, list[str]]:
     if file_has_fill_marker(run_dir / "outline.md"):
         warnings.append("outline.md 尚未完成")
     if stage in {"delivery", "complete"}:
+        delivery_incomplete = incomplete_required_materials(materials, mode, "delivery")
+        if delivery_incomplete:
+            ids = ", ".join(str(item.get("id")) for item in delivery_incomplete)
+            errors.append(f"交付阶段仍有未核验的必要素材：{ids}")
+        if isinstance(state.get("version"), int) and state.get("version") >= 3:
+            _, cover_errors = cover_validation(run_dir, materials)
+            errors.extend(cover_errors)
         if not meaningful_file(run_dir / "article.md", "审稿通过后用正文替换本提示"):
             errors.append("article.md 尚无有效成稿")
         if not meaningful_file(
@@ -886,6 +1061,9 @@ def build_parser() -> argparse.ArgumentParser:
     necessity.add_argument("--optional", dest="required", action="store_false")
     material_add.set_defaults(required=True)
     material_add.add_argument("--provider", choices=PROVIDERS, default="user")
+    material_add.add_argument(
+        "--ready-by", choices=["materials", "delivery"], default="materials"
+    )
     material_add.add_argument("--specs")
     material_add.add_argument("--privacy")
     material_add.add_argument("--copyright")

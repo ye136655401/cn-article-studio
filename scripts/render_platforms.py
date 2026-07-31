@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from article_run import cover_validation
+
 
 GATES = ["topic", "brief", "outline", "materials"]
 
@@ -58,7 +60,9 @@ def validate_gates_and_policy(run_dir: Path, state: dict[str, Any]) -> None:
         incomplete = [
             item
             for item in materials.get("items", [])
-            if item.get("required") and item.get("status") != "verified"
+            if item.get("required")
+            and item.get("ready_by", "materials") == "materials"
+            and item.get("status") != "verified"
         ]
         if incomplete:
             ids = ", ".join(str(item.get("id")) for item in incomplete)
@@ -353,6 +357,12 @@ def main() -> None:
     run_dir = Path(args.run).expanduser().resolve()
     state = read_json(run_dir / "state.json")
     validate_gates_and_policy(run_dir, state)
+    materials = read_json(run_dir / "materials.json")
+    cover: dict[str, Any] | None = None
+    if isinstance(state.get("version"), int) and state.get("version") >= 3:
+        cover, cover_errors = cover_validation(run_dir, materials)
+        if cover_errors:
+            fail("；".join(cover_errors))
 
     article_path = run_dir / "article.md"
     toutiao_path = run_dir / "platforms" / "toutiao.md"
@@ -402,7 +412,12 @@ def main() -> None:
         },
         "source": "article.md",
         "toutiao_source": "platforms/toutiao.md",
-        "outputs": ["platforms/wechat.html", "platforms/wechat-body.html", "platforms/toutiao.html"],
+        "cover": cover,
+        "outputs": [
+            "platforms/wechat.html",
+            "platforms/wechat-body.html",
+            "platforms/toutiao.html",
+        ] + ([str(cover["path"])] if cover else []),
         "external_dependencies": [],
         "missing_images": [],
     }
