@@ -20,6 +20,7 @@
 - 联网研究、来源记录、事实审校和两遍修改。
 - 检查共鸣、读者收获、互动问题、标题冲突与正文推进。
 - 生成唯一主稿 `article.md`，再派生公众号 HTML 和头条适配稿。
+- 可选生成“视觉叙事版”公众号 HTML，用章节条、结论卡、清单卡和互动卡强化长文阅读节奏，同时保留默认版便于对比。
 - 为每篇成稿生成独立专用封面，执行缩略图、标题一致性、尺寸、裁切、版权和隐私检查。
 - 记录执行状态、闸门依据、材料核验和自动决策日志。
 
@@ -62,6 +63,12 @@ python scripts/article_run.py init `
 
 完整契约见 [SKILL.md](SKILL.md)，无人值守边界见 [references/scheduled-auto.md](references/scheduled-auto.md)。
 
+已完成审稿和素材闸门后，可额外生成视觉叙事版公众号文件：
+
+```powershell
+python scripts/render_platforms.py --run C:\work\article-runs\任务目录 --wechat-layout visual-narrative
+```
+
 ## 安全边界
 
 - 不把机器判断写成用户确认。
@@ -74,8 +81,9 @@ python scripts/article_run.py init `
 ## 验证
 
 ```powershell
-python -m py_compile scripts/article_run.py scripts/render_platforms.py scripts/test_scheduled_auto.py
+python -m py_compile scripts/article_run.py scripts/render_platforms.py scripts/test_scheduled_auto.py scripts/test_visual_narrative.py
 python scripts/test_scheduled_auto.py
+python scripts/test_visual_narrative.py
 ```
 
 ## License

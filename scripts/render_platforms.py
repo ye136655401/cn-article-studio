@@ -112,15 +112,23 @@ def safe_url(value: str, image: bool = False) -> str:
     return html.escape(raw, quote=True)
 
 
-def inline_markup(text: str) -> str:
+def inline_markup(text: str, layout: str = "classic") -> str:
     escaped = html.escape(text, quote=False)
 
     def image_repl(match: re.Match[str]) -> str:
         alt = match.group(1)
         source = safe_url(match.group(2), image=True)
+        if layout == "visual-narrative":
+            image_style = (
+                "display:block;max-width:100%;height:auto;margin:28px auto;"
+                "border-radius:12px;box-shadow:0 10px 28px rgba(15,23,42,.12);"
+                "background:#f8fafc;"
+            )
+        else:
+            image_style = "display:block;max-width:100%;height:auto;margin:20px auto;border-radius:6px;"
         return (
             f'<img src="{source}" alt="{html.escape(html.unescape(alt), quote=True)}" '
-            'style="display:block;max-width:100%;height:auto;margin:20px auto;border-radius:6px;" />'
+            f'style="{image_style}" />'
         )
 
     def link_repl(match: re.Match[str]) -> str:
@@ -170,7 +178,13 @@ def is_block_start(lines: list[str], index: int) -> bool:
     return False
 
 
-def heading_style(level: int, platform: str) -> str:
+def heading_style(level: int, platform: str, layout: str = "classic") -> str:
+    if platform == "wechat" and layout == "visual-narrative":
+        sizes = {1: 28, 2: 22, 3: 18, 4: 17, 5: 16, 6: 15}
+        return (
+            f"font-size:{sizes[level]}px;line-height:1.5;font-weight:700;color:#0b1220;"
+            "margin:0;letter-spacing:.3px;"
+        )
     sizes = {1: 28, 2: 23, 3: 19, 4: 17, 5: 16, 6: 15}
     margin_top = 30 if level <= 2 else 24
     color = "#172554" if platform == "wechat" else "#111827"
@@ -181,16 +195,18 @@ def heading_style(level: int, platform: str) -> str:
     )
 
 
-def render_table(header: list[str], rows: list[list[str]]) -> str:
+def render_table(header: list[str], rows: list[list[str]], layout: str = "classic") -> str:
+    header_bg = "#eef2ff" if layout == "visual-narrative" else "#f3f4f6"
+    border = "#dbeafe" if layout == "visual-narrative" else "#d1d5db"
     ths = "".join(
-        f'<th style="border:1px solid #d1d5db;background:#f3f4f6;padding:8px;text-align:left;">{inline_markup(cell.strip())}</th>'
+        f'<th style="border:1px solid {border};background:{header_bg};padding:10px 9px;text-align:left;color:#172554;">{inline_markup(cell.strip(), layout)}</th>'
         for cell in header
     )
     trs = []
     for row in rows:
         cells = row + [""] * (len(header) - len(row))
         tds = "".join(
-            f'<td style="border:1px solid #d1d5db;padding:8px;vertical-align:top;">{inline_markup(cell.strip())}</td>'
+            f'<td style="border:1px solid {border};padding:10px 9px;vertical-align:top;">{inline_markup(cell.strip(), layout)}</td>'
             for cell in cells[: len(header)]
         )
         trs.append(f"<tr>{tds}</tr>")
@@ -205,11 +221,22 @@ def split_cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
-def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple[str, str]:
+def render_markdown(
+    markdown: str,
+    platform: str,
+    strip_first_h1: bool,
+    layout: str = "classic",
+) -> tuple[str, str]:
+    if layout not in {"classic", "visual-narrative"}:
+        fail(f"未知公众号版式：{layout}")
+    visual = platform == "wechat" and layout == "visual-narrative"
     lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     output: list[str] = []
     title = ""
     removed_h1 = False
+    h2_index = 0
+    h3_index = 0
+    intro_paragraphs = 0
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -246,8 +273,33 @@ def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple
                 removed_h1 = True
                 index += 1
                 continue
+            if visual and level == 2:
+                h2_index += 1
+                h3_index = 0
+                output.append(
+                    '<section style="margin:42px 0 22px;">'
+                    '<div style="display:inline-block;padding:4px 10px;border-radius:999px;'
+                    'background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#ffffff;'
+                    f'font-size:11px;font-weight:700;letter-spacing:1.4px;">CHAPTER {h2_index:02d}</div>'
+                    '<div style="margin-top:10px;padding:0 0 10px;border-bottom:1px solid #dbeafe;">'
+                    f'<h2 style="{heading_style(level, platform, layout)}">{inline_markup(content, layout)}</h2>'
+                    '</div></section>'
+                )
+                index += 1
+                continue
+            if visual and level == 3:
+                h3_index += 1
+                output.append(
+                    '<section style="margin:30px 0 14px;padding:13px 15px;border-radius:12px;'
+                    'background:#f5f7fb;border:1px solid #e2e8f0;">'
+                    f'<span style="display:inline-block;margin-right:8px;color:#7c3aed;font-size:13px;font-weight:800;">{h3_index:02d}</span>'
+                    f'<h3 style="display:inline;{heading_style(level, platform, layout)}">{inline_markup(content, layout)}</h3>'
+                    '</section>'
+                )
+                index += 1
+                continue
             output.append(
-                f'<h{level} style="{heading_style(level, platform)}">{inline_markup(content)}</h{level}>'
+                f'<h{level} style="{heading_style(level, platform, layout)}">{inline_markup(content, layout)}</h{level}>'
             )
             index += 1
             continue
@@ -259,7 +311,7 @@ def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple
             while index < len(lines) and "|" in lines[index] and lines[index].strip():
                 rows.append(split_cells(lines[index]))
                 index += 1
-            output.append(render_table(header, rows))
+            output.append(render_table(header, rows, layout))
             continue
 
         if stripped.startswith("> "):
@@ -267,12 +319,22 @@ def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple
             while index < len(lines) and lines[index].strip().startswith("> "):
                 quoted.append(lines[index].strip()[2:])
                 index += 1
-            output.append(
-                '<blockquote style="margin:18px 0;padding:12px 16px;border-left:4px solid #60a5fa;'
-                'background:#eff6ff;color:#334155;line-height:1.75;">'
-                + "<br>".join(inline_markup(item) for item in quoted)
-                + "</blockquote>"
-            )
+            if visual:
+                output.append(
+                    '<blockquote style="margin:26px 0;padding:20px 18px;border:0;border-radius:14px;'
+                    'background:linear-gradient(135deg,#0b1220,#172554);color:#ffffff;'
+                    'font-size:17px;font-weight:650;line-height:1.8;text-align:center;'
+                    'box-shadow:0 12px 28px rgba(15,23,42,.16);">'
+                    + "<br>".join(inline_markup(item, layout) for item in quoted)
+                    + "</blockquote>"
+                )
+            else:
+                output.append(
+                    '<blockquote style="margin:18px 0;padding:12px 16px;border-left:4px solid #60a5fa;'
+                    'background:#eff6ff;color:#334155;line-height:1.75;">'
+                    + "<br>".join(inline_markup(item, layout) for item in quoted)
+                    + "</blockquote>"
+                )
             continue
 
         unordered = re.match(r"^[-*+]\s+(.+)$", stripped)
@@ -288,15 +350,27 @@ def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple
                 items.append(match.group(1))
                 index += 1
             li = "".join(
-                f'<li style="margin:6px 0;">{inline_markup(item)}</li>' for item in items
+                f'<li style="margin:8px 0;">{inline_markup(item, layout)}</li>' for item in items
             )
-            output.append(
-                f'<{tag} style="padding-left:24px;margin:14px 0;line-height:1.75;">{li}</{tag}>'
-            )
+            if visual:
+                output.append(
+                    '<section style="margin:18px 0;padding:12px 17px;border-radius:12px;'
+                    'background:#f5f7fb;border:1px solid #e2e8f0;">'
+                    f'<{tag} style="padding-left:22px;margin:0;line-height:1.85;color:#334155;">{li}</{tag}>'
+                    '</section>'
+                )
+            else:
+                output.append(
+                    f'<{tag} style="padding-left:24px;margin:14px 0;line-height:1.75;">{li}</{tag}>'
+                )
             continue
 
         if re.fullmatch(r"(?:---+|___+|\*\*\*+)", stripped):
-            output.append('<hr style="border:0;border-top:1px solid #d1d5db;margin:28px 0;" />')
+            output.append(
+                '<div style="margin:34px 0;text-align:center;color:#94a3b8;letter-spacing:8px;">•••</div>'
+                if visual
+                else '<hr style="border:0;border-top:1px solid #d1d5db;margin:28px 0;" />'
+            )
             index += 1
             continue
 
@@ -305,19 +379,77 @@ def render_markdown(markdown: str, platform: str, strip_first_h1: bool) -> tuple
         while index < len(lines) and lines[index].strip() and not is_block_start(lines, index):
             paragraph.append(lines[index].strip())
             index += 1
-        output.append(
-            '<p style="font-size:16px;line-height:1.85;color:#1f2937;margin:14px 0;'
-            'text-align:justify;word-break:break-word;">'
-            + " ".join(inline_markup(part) for part in paragraph)
-            + "</p>"
-        )
+        paragraph_text = " ".join(paragraph)
+        if visual:
+            is_standalone_bold = bool(re.fullmatch(r"\*\*[^*]+\*\*", paragraph_text))
+            is_last_block = not any(item.strip() for item in lines[index:])
+            if h2_index == 0:
+                intro_paragraphs += 1
+                if intro_paragraphs == 1:
+                    paragraph_style = (
+                        "font-size:18px;line-height:1.9;color:#0b1220;margin:6px 0 18px;"
+                        "font-weight:650;text-align:center;word-break:break-word;letter-spacing:.4px;"
+                    )
+                elif intro_paragraphs <= 3:
+                    paragraph_style = (
+                        "font-size:16.5px;line-height:1.95;color:#475569;margin:12px 0;"
+                        "text-align:center;word-break:break-word;letter-spacing:.5px;"
+                    )
+                else:
+                    paragraph_style = (
+                        "font-size:16px;line-height:1.95;color:#334155;margin:16px 0;"
+                        "text-align:justify;word-break:break-word;letter-spacing:.5px;"
+                    )
+                output.append(
+                    f'<p style="{paragraph_style}">{inline_markup(paragraph_text, layout)}</p>'
+                )
+            elif is_last_block and paragraph_text.endswith(("？", "?")):
+                output.append(
+                    '<section style="margin:30px 0 10px;padding:20px 18px;border-radius:14px;'
+                    'background:linear-gradient(135deg,#eef2ff,#f0f9ff);border:1px solid #c7d2fe;">'
+                    '<div style="font-size:12px;color:#7c3aed;font-weight:800;letter-spacing:1px;margin-bottom:8px;">留给你的问题</div>'
+                    '<p style="font-size:16.5px;line-height:1.85;color:#172554;margin:0;font-weight:650;">'
+                    f'{inline_markup(paragraph_text, layout)}</p></section>'
+                )
+            elif is_standalone_bold:
+                output.append(
+                    '<section style="margin:22px 0;padding:18px;border-radius:12px;'
+                    'background:#fff8e6;border-left:4px solid #f6b94c;">'
+                    '<p style="font-size:16.5px;line-height:1.85;color:#713f12;margin:0;">'
+                    f'{inline_markup(paragraph_text, layout)}</p></section>'
+                )
+            else:
+                output.append(
+                    '<p style="font-size:16px;line-height:1.95;color:#334155;margin:16px 0;'
+                    'text-align:justify;word-break:break-word;letter-spacing:.5px;">'
+                    + inline_markup(paragraph_text, layout)
+                    + "</p>"
+                )
+        else:
+            output.append(
+                '<p style="font-size:16px;line-height:1.85;color:#1f2937;margin:14px 0;'
+                'text-align:justify;word-break:break-word;">'
+                + inline_markup(paragraph_text, layout)
+                + "</p>"
+            )
     return title, "\n".join(output)
 
 
-def full_document(title: str, body: str, platform: str) -> str:
+def full_document(title: str, body: str, platform: str, layout: str = "classic") -> str:
     bg = "#f5f7fb" if platform == "wechat" else "#f3f4f6"
     width = "680px" if platform == "wechat" else "760px"
-    label = "微信公众号预览" if platform == "wechat" else "今日头条预览"
+    visual = platform == "wechat" and layout == "visual-narrative"
+    label = "微信公众号 · 视觉叙事版" if visual else ("微信公众号预览" if platform == "wechat" else "今日头条预览")
+    main_style = (
+        f"box-sizing:border-box;max-width:{width};margin:24px auto;padding:28px 24px;"
+        "background:#ffffff;box-shadow:0 8px 28px rgba(15,23,42,.08);"
+    )
+    accent = (
+        '<div style="height:5px;margin:-28px -24px 22px;'
+        'background:linear-gradient(90deg,#38bdf8,#7c3aed,#f6b94c);"></div>'
+        if visual
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -326,7 +458,8 @@ def full_document(title: str, body: str, platform: str) -> str:
   <title>{html.escape(title)}</title>
 </head>
 <body style="margin:0;background:{bg};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">
-  <main style="box-sizing:border-box;max-width:{width};margin:24px auto;padding:28px 24px;background:#ffffff;box-shadow:0 8px 28px rgba(15,23,42,.08);">
+  <main style="{main_style}">
+    {accent}
     <div style="font-size:12px;color:#64748b;margin-bottom:8px;">{label}</div>
     <h1 style="font-size:30px;line-height:1.3;color:#0f172a;margin:0 0 24px;">{html.escape(title)}</h1>
     <article>{body}</article>
@@ -352,6 +485,12 @@ def find_missing_images(body: str, output_dir: Path) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="把已审稿 Markdown 渲染为公众号和头条本地 HTML")
     parser.add_argument("--run", required=True, help="文章任务目录")
+    parser.add_argument(
+        "--wechat-layout",
+        choices=("classic", "visual-narrative"),
+        default="classic",
+        help="公众号版式；默认 classic，视觉叙事版使用 visual-narrative",
+    )
     args = parser.parse_args()
 
     run_dir = Path(args.run).expanduser().resolve()
@@ -383,7 +522,12 @@ def main() -> None:
     if "状态：待审稿" in review or len(review.strip()) < 80:
         fail("review-report.md 尚未完成审稿")
 
-    wechat_title, wechat_body = render_markdown(article, "wechat", strip_first_h1=True)
+    wechat_title, wechat_body = render_markdown(
+        article,
+        "wechat",
+        strip_first_h1=True,
+        layout=args.wechat_layout,
+    )
     toutiao_title, toutiao_body = render_markdown(toutiao, "toutiao", strip_first_h1=True)
     title = wechat_title or str(state.get("title") or "未命名文章")
     toutiao_title = toutiao_title or title
@@ -395,8 +539,13 @@ def main() -> None:
     if missing:
         fail("以下本地图片路径无法解析：" + ", ".join(missing))
 
-    atomic_write(platform_dir / "wechat-body.html", wechat_body + "\n")
-    atomic_write(platform_dir / "wechat.html", full_document(title, wechat_body, "wechat"))
+    wechat_stem = "wechat" if args.wechat_layout == "classic" else "wechat-visual-narrative"
+    report_name = "render-report.json" if args.wechat_layout == "classic" else "render-report-visual-narrative.json"
+    atomic_write(platform_dir / f"{wechat_stem}-body.html", wechat_body + "\n")
+    atomic_write(
+        platform_dir / f"{wechat_stem}.html",
+        full_document(title, wechat_body, "wechat", args.wechat_layout),
+    )
     atomic_write(platform_dir / "toutiao.html", full_document(toutiao_title, toutiao_body, "toutiao"))
     report = {
         "version": 1,
@@ -412,17 +561,18 @@ def main() -> None:
         },
         "source": "article.md",
         "toutiao_source": "platforms/toutiao.md",
+        "wechat_layout": args.wechat_layout,
         "cover": cover,
         "outputs": [
-            "platforms/wechat.html",
-            "platforms/wechat-body.html",
+            f"platforms/{wechat_stem}.html",
+            f"platforms/{wechat_stem}-body.html",
             "platforms/toutiao.html",
         ] + ([str(cover["path"])] if cover else []),
         "external_dependencies": [],
         "missing_images": [],
     }
     atomic_write(
-        platform_dir / "render-report.json",
+        platform_dir / report_name,
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))

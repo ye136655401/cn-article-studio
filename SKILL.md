@@ -65,6 +65,7 @@ python3 "{skill_dir}/scripts/article_run.py" init \
 - 搜索资料、写稿或审稿：完整读取 `references/research-and-review.md`。
 - 用户要求对标优秀公众号、提升标题点击力、增加冲突/爆点或修复平铺叙述：完整读取 `references/engagement-writing.md`。
 - 生成公众号或头条文件：完整读取 `references/platform-delivery.md`。
+- 用户要求参考优秀公众号排版、强化视觉层级或使用“视觉叙事版”：再完整读取 `references/visual-narrative-layout.md`。
 
 ## 执行流程
 
@@ -133,6 +134,14 @@ python3 "{skill_dir}/scripts/article_run.py" auto-gate --run <目录> \
 
 ```bash
 python3 "{skill_dir}/scripts/render_platforms.py" --run "/absolute/path/run"
+```
+
+- 用户明确选择“视觉叙事版”时，在默认文件之外生成独立预览，不覆盖原版：
+
+```bash
+python3 "{skill_dir}/scripts/render_platforms.py" \
+  --run "/absolute/path/run" \
+  --wechat-layout visual-narrative
 ```
 
 - 交付 `article.md`、专用封面、`platforms/wechat.html`、`platforms/wechat-body.html`、`platforms/toutiao.md`、`platforms/toutiao.html`、素材与审稿报告。

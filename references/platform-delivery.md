@@ -12,6 +12,7 @@
 - 第一个 H1 作为平台标题，不重复放入微信正文片段。
 - 外部链接、视频、音频和交互组件需要发布前人工检查平台限制。
 - 交付 `wechat.html` 本地预览和 `wechat-body.html` 正文片段。
+- 用户明确选择“视觉叙事版”时，再读取 `visual-narrative-layout.md`，额外生成 `wechat-visual-narrative.html` 与 `wechat-visual-narrative-body.html`；不得覆盖默认版，便于对比和回退。
 
 ## 今日头条
 
